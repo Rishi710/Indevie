@@ -57,15 +57,13 @@ export default function ContactPage() {
       {/* 🌿 SIMPLIFIED HERO SECTION (Parallax) */}
       <section className="relative h-[50vh] md:h-[100vh] w-full overflow-hidden">
         <div
-          className="absolute inset-0 w-full h-[50vh] bg-[#B20717] md:h-[80vh] z-0 opacity-90"
+          className="absolute inset-0 w-full h-[50vh] bg-[#B40417] md:h-[80vh] z-0"
           style={{
             // backgroundImage: "url('/images/connect.jpeg')",
             backgroundSize: "cover",
             backgroundPosition: "center",
           }}
         >
-          {/* Soft Overlay for depth */}
-          <div className="absolute inset-0 bg-[#6c3518]/20" />
         </div>
 
         {/* Hero Content */}

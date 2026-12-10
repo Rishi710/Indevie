@@ -47,14 +47,13 @@ export default function AboutPage() {
       {/* 🌿 HERO SECTION (Parallax) */}
       <section className="relative h-[50vh] md:h-[80vh] w-full overflow-hidden">
         <div
-          className="absolute inset-0 w-full h-[50vh] md:h-[80vh] bg-[#B40417] z-0 opacity-90"
+          className="absolute inset-0 w-full h-[50vh] md:h-[80vh] bg-[#B40417] z-0"
           style={{
             // backgroundImage: "url('https://cdn.shopify.com/s/files/1/0649/7301/3058/files/IMG_2823_JPG.webp?v=1777466926')",
             backgroundSize: "cover",
             backgroundPosition: "center",
           }}
         >
-          <div className="absolute inset-0 bg-[#6c3518]/40" />
         </div>
 
         <div className="relative z-10 h-full flex flex-col items-center justify-center text-center px-6">

@@ -103,7 +103,7 @@ export default function IngredientsClient({ ingredients }: IngredientsClientProp
     <main className="relative min-h-screen bg-white">
       {/* 🌿 HERO SECTION (Parallax) */}
       <section className="relative h-[50vh] md:h-[80vh] w-full overflow-hidden">
-        <div className="absolute inset-0 w-full h-[50vh] md:h-[80vh] z-0 opacity-90">
+        <div className="absolute inset-0 w-full h-[50vh] md:h-[80vh] z-0">
           {/* <Image
             src="/images/ig-6.jpg"
             alt="Ingredients Background"
@@ -113,7 +113,7 @@ export default function IngredientsClient({ ingredients }: IngredientsClientProp
             className="object-cover object-center"
           /> */}
           {/* Soft Overlay for depth */}
-          <div className="absolute inset-0 bg-[#B30717] z-10" />
+          <div className="absolute inset-0 bg-[#B40417] z-10" />
         </div>
 
         {/* Hero Content */}
