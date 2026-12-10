@@ -84,8 +84,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const cartRef = React.useRef<any>(null);
-  // Keep ref in sync so consolidateCart doesn't depend on cart state directly
-  cartRef.current = cart;
+  // Keep ref in sync (after render) so consolidateCart doesn't depend on cart state directly
+  useEffect(() => {
+    cartRef.current = cart;
+  }, [cart]);
 
   const consolidateCart = useCallback(async () => {
     const currentCartId = Cookies.get(CART_COOKIE_KEY);

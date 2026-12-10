@@ -22,6 +22,7 @@ export const JUDGEME_REVIEWS_TAG = "judgeme-reviews";
 const DATA_CACHE_SECONDS = 30 * 60;
 const PER_PAGE = 100;
 const MAX_PAGES = 20; // 2,000 reviews; raise (or move to per-product queries) beyond that
+const PAGES_AT_A_TIME = 4;
 
 /**
  * Vercel's CDN keeps each API response for a few minutes so repeat page views
@@ -104,7 +105,22 @@ function toPublicEntry(r: any): PublicReviewEntry {
   };
 }
 
-/** Reads every page from Judge.me in one go, so the result is a single consistent snapshot. */
+/** One page of Judge.me reviews. Throws if Judge.me can't be reached. */
+async function fetchReviewsPage(domain: string, token: string, page: number): Promise<any[]> {
+  const res = await fetch(
+    `https://judge.me/api/v1/reviews?shop_domain=${domain}&api_token=${token}&per_page=${PER_PAGE}&page=${page}`,
+    { cache: "no-store" }
+  );
+  if (!res.ok) throw new Error(`Judge.me responded ${res.status}`);
+  const data = await res.json();
+  return data.reviews || [];
+}
+
+/**
+ * Reads every page from Judge.me in one go, so the result is a single consistent snapshot.
+ * Pages are requested a few at a time rather than one after another, which cuts a rebuild of the
+ * cache from several seconds to roughly one round trip.
+ */
 async function fetchAllPublicReviews(): Promise<PublicReviewEntry[]> {
   const domain = process.env.JUDGE_ME_SHOP_DOMAIN || process.env.NEXT_PUBLIC_SHOPIFY_STORE_DOMAIN;
   const token = process.env.JUDGE_ME_PRIVATE_TOKEN;
@@ -113,19 +129,20 @@ async function fetchAllPublicReviews(): Promise<PublicReviewEntry[]> {
   }
 
   const entries: PublicReviewEntry[] = [];
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const res = await fetch(
-      `https://judge.me/api/v1/reviews?shop_domain=${domain}&api_token=${token}&per_page=${PER_PAGE}&page=${page}`,
-      { cache: "no-store" }
+  for (let first = 1; first <= MAX_PAGES; first += PAGES_AT_A_TIME) {
+    const count = Math.min(PAGES_AT_A_TIME, MAX_PAGES - first + 1);
+    const batch = await Promise.all(
+      Array.from({ length: count }, (_, i) => fetchReviewsPage(domain, token, first + i))
     );
-    if (!res.ok) throw new Error(`Judge.me responded ${res.status}`);
 
-    const data = await res.json();
-    const reviews: any[] = data.reviews || [];
-    for (const r of reviews) {
-      if (isPublicReview(r)) entries.push(toPublicEntry(r));
+    let reachedEnd = false;
+    for (const reviews of batch) {
+      for (const r of reviews) {
+        if (isPublicReview(r)) entries.push(toPublicEntry(r));
+      }
+      if (reviews.length < PER_PAGE) reachedEnd = true;
     }
-    if (reviews.length < PER_PAGE) break;
+    if (reachedEnd) break;
   }
   return entries;
 }

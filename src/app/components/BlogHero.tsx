@@ -5,14 +5,6 @@ import Image from "next/image";
 import { motion } from "framer-motion";
 import { BlogPost } from "@/lib/shopify";
 import { Share2 } from "lucide-react";
-import dynamic from "next/dynamic";
-
-// Import the entire shader background as a single client-only chunk
-// This prevents Next.js SSR hydration mismatches and React Three Fiber context errors
-const ShaderBackground = dynamic(
-  () => import("./ShaderBackground"),
-  { ssr: false }
-);
 
 interface BlogHeroProps {
   post: BlogPost;
@@ -27,9 +19,6 @@ export default function BlogHero({ post }: BlogHeroProps) {
 
   return (
     <section className="relative w-full py-16 md:py-24 overflow-hidden z-0">
-      {/* Dynamic Background */}
-      {/* <ShaderBackground /> */}
-
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         <Link href={`/blogs/${post.handle}`} className="group grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-24 items-center">
 

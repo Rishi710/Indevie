@@ -9,6 +9,7 @@ import { usePathname } from "next/navigation";
 import { useCart } from "../context/CartContext";
 import SearchBar from "./SearchBar";
 import { useScrollLock } from "@/lib/useScrollLock";
+import { useAccountSession } from "@/lib/useAccountSession";
 
 const SOCIAL_LINKS = [
   {
@@ -41,13 +42,7 @@ const SOCIAL_LINKS = [
   }
 ];
 
-export default function Header({
-  isLoggedIn = false,
-  userName = null
-}: {
-  isLoggedIn?: boolean;
-  userName?: string | null;
-}) {
+export default function Header() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [showAnnouncement, setShowAnnouncement] = useState(true);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -57,6 +52,7 @@ export default function Header({
   const [isFavouritesOpen, setIsFavouritesOpen] = useState(true);
   const [isCollectionsOpen, setIsCollectionsOpen] = useState(true);
   const pathname = usePathname();
+  const { isLoggedIn, userName, clearSession } = useAccountSession(pathname);
   const { setIsCartOpen, totalQuantity } = useCart();
 
   const isProductPage = pathname.startsWith('/products/');
@@ -66,7 +62,7 @@ export default function Header({
     const handleScroll = () => {
       setIsScrolled(window.scrollY > 50);
     };
-    window.addEventListener("scroll", handleScroll);
+    window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
@@ -222,6 +218,7 @@ export default function Header({
 
                         <button
                           onClick={async () => {
+                            clearSession();
                             const { logoutAction } = await import("../actions/auth");
                             await logoutAction();
                           }}

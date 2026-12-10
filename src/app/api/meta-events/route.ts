@@ -3,10 +3,21 @@ import { sendMetaCapiEvent } from "@/lib/meta-capi";
 
 export const dynamic = "force-dynamic";
 
+// The only events the storefront sends from the browser (see src/lib/pixel.ts). Anything else is
+// rejected so this public endpoint can't be used to push made-up events into the Meta account.
+const ALLOWED_EVENTS = new Set(["PageView", "ViewContent", "AddToCart", "InitiateCheckout"]);
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const { eventName, eventId, eventData, sourceUrl, userAgent, fbp, fbc } = body;
+
+    if (typeof eventName !== "string" || !ALLOWED_EVENTS.has(eventName)) {
+      return NextResponse.json({ success: false, error: "Event not permitted" }, { status: 400 });
+    }
+    if (typeof eventId !== "string" || eventId.length === 0 || eventId.length > 100) {
+      return NextResponse.json({ success: false, error: "Invalid event id" }, { status: 400 });
+    }
 
     // Get client IP address from headers
     const rawIp = request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip");

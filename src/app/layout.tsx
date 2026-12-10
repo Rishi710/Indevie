@@ -1,13 +1,12 @@
 import "./globals.css";
 import LayoutWrapper from "./components/LayoutWrapper";
-import { cookies } from "next/headers";
-import { fetchCustomer } from "@/lib/shopify";
 import { Metadata } from "next";
 import { Inter, Open_Sans } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import MetaPixel from "./components/MetaPixel";
 import ShopifyAnalytics from "./components/ShopifyAnalytics";
 import Script from "next/script";
+import { preconnect } from "react-dom";
 
 const openSans = Open_Sans({ subsets: ["latin"], variable: "--font-open-sans" });
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -42,20 +41,13 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("customerAccessToken")?.value;
-  const isLoggedIn = !!token;
-
-  let userName = null;
-  if (isLoggedIn && token) {
-    const customer = await fetchCustomer(token);
-    userName = customer?.firstName || null;
-  }
+  // Product images, videos and Shopify's analytics scripts all come from this host: open the connection early.
+  preconnect("https://cdn.shopify.com");
 
   return (
     <html lang="en" suppressHydrationWarning>
@@ -72,7 +64,7 @@ export default async function RootLayout({
             }),
           }}
         />
-        <LayoutWrapper isLoggedIn={isLoggedIn} userName={userName}>
+        <LayoutWrapper>
           {children}
         </LayoutWrapper>
         <Analytics />

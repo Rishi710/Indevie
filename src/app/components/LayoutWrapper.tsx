@@ -9,11 +9,9 @@ import CartDrawer from "./CartDrawer";
 
 interface LayoutWrapperProps {
   children: React.ReactNode;
-  isLoggedIn: boolean;
-  userName?: string | null;
 }
 
-export default function LayoutWrapper({ children, isLoggedIn, userName }: LayoutWrapperProps) {
+export default function LayoutWrapper({ children }: LayoutWrapperProps) {
   const pathname = usePathname();
 
   const authRoutes = ["/login", "/register", "/forgot-password"];
@@ -25,7 +23,7 @@ export default function LayoutWrapper({ children, isLoggedIn, userName }: Layout
 
   return (
     <CartProvider>
-      <Header isLoggedIn={isLoggedIn} userName={userName} />
+      <Header />
       <CartDrawer />
       {children}
       <Footer />

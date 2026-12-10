@@ -9,6 +9,18 @@ interface PageProps {
   params: Promise<{ handle: string }>;
 }
 
+// Articles are built once and refreshed in the background, instead of being rendered for every visit.
+export const revalidate = 300;
+
+export async function generateStaticParams() {
+  try {
+    const { items } = await fetchBlogWithArticles();
+    return items.map((article) => ({ handle: article.handle }));
+  } catch {
+    return [];
+  }
+}
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { handle } = await params;
   const { blogHandle } = await fetchBlogWithArticles();

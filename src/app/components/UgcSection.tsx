@@ -89,8 +89,27 @@ const UgcVideoCard = ({
   product: any;
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const [isMuted, setIsMuted] = useState(true);
   const [isHovered, setIsHovered] = useState(false);
+  // These videos are several MB each: don't start downloading any until the card is close to the screen.
+  const [nearViewport, setNearViewport] = useState(false);
+
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!card) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setNearViewport(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "400px" }
+    );
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, []);
 
   // Laptop/tablet: play only while hovered. Mobile: play the card centered
   // by scroll position (isActive), since hover doesn't exist on touch.
@@ -123,6 +142,7 @@ const UgcVideoCard = ({
 
   return (
     <div
+      ref={cardRef}
       className="group relative w-[350px] sm:w-[320px] md:w-[320px] lg:w-[320px] aspect-[9/16] shrink-0 overflow-hidden bg-[#e8decb] rounded-sm transition-shadow duration-300 md:hover:shadow-2xl"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
@@ -134,7 +154,7 @@ const UgcVideoCard = ({
         loop
         playsInline
         muted={isMuted}
-        preload="metadata"
+        preload={nearViewport ? "metadata" : "none"}
         className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 md:group-hover:scale-105"
       />
 

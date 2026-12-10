@@ -374,7 +374,8 @@ export default function ShopPage() {
     ));
   };
 
-  const CollectionTabBar = useCallback(() => (
+  // An element (not a component created during render), so switching tabs no longer remounts the whole bar.
+  const collectionTabBar = useMemo(() => (
     <div className="max-w-[1500px] mx-auto flex items-center justify-start md:justify-end gap-6 md:gap-8 min-w-max px-1 py-1">
 
       {/* Shop All Tab */}
@@ -449,7 +450,6 @@ export default function ShopPage() {
         );
       })}
     </div>
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   ), [collections, activeCollection]);
 
   return (
@@ -508,7 +508,7 @@ export default function ShopPage() {
             onScroll={updateTabsScrollState}
             className="flex-1 min-w-0 overflow-x-auto overscroll-x-contain [&::-webkit-scrollbar]:hidden"
           >
-            <CollectionTabBar />
+            {collectionTabBar}
           </div>
 
           {/* Right scroll arrow — shown on all screen sizes, hidden when already at the end */}

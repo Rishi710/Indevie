@@ -1,7 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
 import { Metadata } from 'next';
-import ShaderBackground from '../components/ShaderBackground';
 
 export const metadata: Metadata = {
   title: 'Privacy Policy | Indevie Beauty',

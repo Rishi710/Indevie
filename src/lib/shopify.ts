@@ -40,6 +40,34 @@ export const storefrontClient = new GraphQLClient(endpoint, {
       : { "X-Shopify-Storefront-Access-Token": storefrontAccessToken },
 });
 
+/**
+ * Read-only queries (products, collections, blogs) run on the server and are kept in Next's data
+ * cache for a few minutes, so a page view doesn't hit Shopify every time and pages can be cached.
+ * Stock-sensitive product data refreshes faster. Carts, login and other mutations keep using
+ * `storefrontClient`, which is never cached.
+ */
+const CONTENT_REVALIDATE_SECONDS = 300;
+const PRODUCT_REVALIDATE_SECONDS = 60;
+
+const readToken: string = storefrontAccessToken;
+
+function createReadClient(revalidateSeconds: number) {
+  return new GraphQLClient(endpoint, {
+    headers: () =>
+      isBrowser
+        ? getShopifyTrackingHeaders()
+        : { "X-Shopify-Storefront-Access-Token": readToken },
+    fetch: ((input: RequestInfo | URL, init?: RequestInit) =>
+      fetch(
+        input,
+        isBrowser ? init : ({ ...init, next: { revalidate: revalidateSeconds, tags: ["shopify"] } } as RequestInit)
+      )) as typeof fetch,
+  });
+}
+
+const contentClient = createReadClient(CONTENT_REVALIDATE_SECONDS);
+const productClient = createReadClient(PRODUCT_REVALIDATE_SECONDS);
+
 export interface ShopifyImage {
   url: string;
   altText?: string;
@@ -124,7 +152,7 @@ export const GET_ARTICLE_BY_HANDLE_QUERY = `
 
 export async function fetchBlogWithArticles(): Promise<{ items: BlogPost[]; blogHandle: string }> {
   try {
-    const data: any = await storefrontClient.request(GET_BLOGS_QUERY);
+    const data: any = await contentClient.request(GET_BLOGS_QUERY);
     const blog = data.blogs.nodes[0];
     return {
       items: blog?.articles.nodes || [],
@@ -138,7 +166,7 @@ export async function fetchBlogWithArticles(): Promise<{ items: BlogPost[]; blog
 
 export async function fetchArticle(blogHandle: string, articleHandle: string): Promise<BlogPost | null> {
   try {
-    const data: any = await storefrontClient.request(GET_ARTICLE_BY_HANDLE_QUERY, {
+    const data: any = await contentClient.request(GET_ARTICLE_BY_HANDLE_QUERY, {
       blogHandle,
       articleHandle,
     });
@@ -548,7 +576,7 @@ export const GET_PRODUCTS_QUERY = `
 
 export async function fetchProducts(limit = 10): Promise<ShopifyProduct[]> {
   try {
-    const data: any = await storefrontClient.request(GET_PRODUCTS_QUERY, { first: limit });
+    const data: any = await productClient.request(GET_PRODUCTS_QUERY, { first: limit });
     return data.products?.nodes || [];
   } catch (error) {
     console.error("Error fetching products:", error);
@@ -573,7 +601,7 @@ export const GET_COLLECTIONS_QUERY = `
 
 export async function fetchCollections(): Promise<{ id: string; title: string; handle: string, image?: { url: string } | null }[]> {
   try {
-    const data: any = await storefrontClient.request(GET_COLLECTIONS_QUERY);
+    const data: any = await contentClient.request(GET_COLLECTIONS_QUERY);
     return data.collections?.nodes || [];
   } catch (error) {
     console.error("Error fetching collections:", error);
@@ -635,7 +663,7 @@ export const GET_COLLECTION_PRODUCTS_QUERY = `
 
 export async function fetchCollectionProducts(handle: string, limit = 20): Promise<{ collectionTitle: string, products: ShopifyProduct[] } | null> {
   try {
-    const data: any = await storefrontClient.request(GET_COLLECTION_PRODUCTS_QUERY, { handle, first: limit });
+    const data: any = await productClient.request(GET_COLLECTION_PRODUCTS_QUERY, { handle, first: limit });
     if (!data.collection) return null;
     return {
       collectionTitle: data.collection.title,
@@ -737,7 +765,7 @@ export const GET_PRODUCT_BY_HANDLE_QUERY = `
 
 export async function fetchProduct(handle: string): Promise<ShopifyProduct | null> {
   try {
-    const data: any = await storefrontClient.request(GET_PRODUCT_BY_HANDLE_QUERY, { handle });
+    const data: any = await productClient.request(GET_PRODUCT_BY_HANDLE_QUERY, { handle });
     return data.product || null;
   } catch (error) {
     console.error("Error fetching product by handle:", error);
@@ -783,7 +811,7 @@ export const GET_RECOMMENDED_PRODUCTS_QUERY = `
 
 export async function fetchRecommendedProducts(productId: string): Promise<ShopifyProduct[]> {
   try {
-    const data: any = await storefrontClient.request(GET_RECOMMENDED_PRODUCTS_QUERY, { productId });
+    const data: any = await productClient.request(GET_RECOMMENDED_PRODUCTS_QUERY, { productId });
     return data.productRecommendations || [];
   } catch (error) {
     console.error("Error fetching recommended products:", error);
@@ -1523,7 +1551,7 @@ export async function fetchAllFeedProducts(): Promise<ShopifyProduct[]> {
 
   while (hasNextPage) {
     try {
-      const data: any = await storefrontClient.request(GET_FEED_PRODUCTS_QUERY, {
+      const data: any = await contentClient.request(GET_FEED_PRODUCTS_QUERY, {
         first: limit,
         after: cursor,
       });

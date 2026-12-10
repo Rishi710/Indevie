@@ -39,7 +39,36 @@ interface ReviewSectionProps {
 }
 
 /** Number of reviews displayed per page. */
-const REVIEWS_PER_PAGE = 8;
+const REVIEWS_PER_PAGE = 6; // 3 columns x 2 rows
+
+// A very long review is cut to six lines, with a toggle, so one card can't stretch a whole row.
+const REVIEW_CLAMP_CHARS = 280;
+
+function ReviewBody({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const isLong = text.length > REVIEW_CLAMP_CHARS;
+
+  return (
+    <div>
+      <p
+        className={`text-[13px] text-gray-600 leading-relaxed whitespace-pre-wrap ${
+          isLong && !expanded ? "line-clamp-6" : ""
+        }`}
+      >
+        {text}
+      </p>
+      {isLong && (
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="mt-1.5 text-[12px] font-semibold text-[#B40417] hover:underline"
+        >
+          {expanded ? "Show less" : "Read more"}
+        </button>
+      )}
+    </div>
+  );
+}
 
 function getPageNumbers(current: number, total: number): (number | string)[] {
   if (total <= 7) {
@@ -416,10 +445,11 @@ export default function ReviewSection({ productId }: ReviewSectionProps) {
         </div>
       ) : (
         <>
-          {/* items-start: each card is exactly as tall as its own content. */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 items-start">
+          {/* Three columns by two rows per page; cards in a row share one height and the reviewer's
+              name sits at the bottom of every card. */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
             {visibleReviews.map((review) => (
-              <div key={review.id} className="bg-white p-6 border border-[#e5e5e5]/80 shadow-sm flex flex-col gap-3">
+              <div key={review.id} className="h-full bg-white p-6 border border-[#e5e5e5]/80 shadow-sm flex flex-col gap-3">
                 <div className="flex justify-between items-start mb-1">
                   <StarRating rating={review.rating} size={16} fillColor="#B40417" />
                   <span className="text-xs text-gray-400">
@@ -431,9 +461,7 @@ export default function ReviewSection({ productId }: ReviewSectionProps) {
                     {review.title}
                   </h4>
                 )}
-                <p className="text-[13px] text-gray-600 leading-relaxed whitespace-pre-wrap">
-                  {review.body}
-                </p>
+                <ReviewBody text={review.body} />
 
                 {review.pictures && review.pictures.length > 0 && (
                   <div className="flex flex-wrap gap-2">
@@ -452,7 +480,7 @@ export default function ReviewSection({ productId }: ReviewSectionProps) {
                   </div>
                 )}
 
-                <div className="text-xs text-gray-500 font-medium border-t border-[#e5e5e5]/50 pt-3 mt-1">
+                <div className="text-xs text-gray-500 font-medium border-t border-[#e5e5e5]/50 pt-3 mt-auto">
                   <span className="text-[#6c3518] font-semibold">{review.reviewer.name}</span>
                 </div>
               </div>

@@ -1,9 +1,17 @@
+import type { Metadata } from "next";
 import { fetchBlogWithArticles } from "@/lib/shopify";
 import BlogHero from "../components/BlogHero";
 import HomeBlogCard from "../components/HomeBlogCard";
-import ShaderBackground from "../components/ShaderBackground";
+import LazyShaderBackground from "../components/LazyShaderBackground";
 
 export const revalidate = 3600; // Recache every hour
+
+export const metadata: Metadata = {
+  title: "The Indevie Journal | Skincare Stories & Rituals",
+  description:
+    "Skincare stories, slow rituals and the thinking behind Indévie: honest reads on caring for your skin the Ayurvedic way.",
+  alternates: { canonical: "/blogs" },
+};
 
 export default async function BlogsPage() {
   const { items: articles } = await fetchBlogWithArticles();
@@ -29,7 +37,7 @@ export default async function BlogsPage() {
       {/* Hero Section for Blogs */}
       <section className="relative h-[50vh] md:h-[80vh] w-full overflow-hidden flex flex-col items-center justify-center text-center px-6">
         <div className="absolute inset-0 w-full h-[50vh] md:h-[80vh] z-0">
-          <ShaderBackground />
+          <LazyShaderBackground />
         </div>
 
         <div className="relative z-10 animate-fade-in-up">
