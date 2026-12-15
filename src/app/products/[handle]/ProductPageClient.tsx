@@ -352,7 +352,7 @@ function ProductSizeAndConcerns({ product }: { product: ShopifyProduct }) {
       {/* Helps With */}
       {concerns.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <span className={LABEL_CLASS}>Helps with</span>
+          <span className={LABEL_CLASS}>{"Why You'll Love It"}</span>
           <div className="flex flex-wrap gap-2">
             {concerns.map((concern) => (
               <span key={concern} className={PILL_CLASS}>
