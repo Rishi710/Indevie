@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 
 const announcementItems = [
+  "Sameday Delivery in Indore",
   "Fully Fed Skin is Healthy Skin",
   "Travel Minis: Any 2 Save 5% · Any 4 Save 10%",
   "Free Delivery Above ₹499 • No COD Charge On Prepaid Orders",
