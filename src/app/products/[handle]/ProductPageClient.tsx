@@ -36,6 +36,10 @@ const PRODUCT_BASE_PATH = "/products";
 // WhatsApp chat number (country code + number, digits only) for the floating chat button.
 const WHATSAPP_NUMBER = "916267700112";
 
+// Pack selected when a product page opens (both pack lists below include it). Stock limits still
+// apply: a product with only one unit left starts on Pack of 1.
+const DEFAULT_PACK = 2;
+
 // Standard pack sizes & offers (for full-size products)
 const PACK_SIZES = [1, 2, 3];
 const PACK_OFFERS: Record<number, { percent?: number; badge?: string }> = {
@@ -468,7 +472,7 @@ export default function ProductPageClient({
   relatedProducts?: ShopifyProduct[];
   productGridSection?: ReactNode;
 }) {
-  const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantity] = useState(DEFAULT_PACK);
   const [mobileImageIndex, setMobileImageIndex] = useState(0);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [showStickyBar, setShowStickyBar] = useState(true);
@@ -478,7 +482,7 @@ export default function ProductPageClient({
   useEffect(() => {
     setMobileImageIndex(0);
     setSelectedImageIndex(0);
-    setQuantity(1);
+    setQuantity(DEFAULT_PACK);
   }, [product.handle]);
 
   const scrollMobileTo = (index: number) => {
