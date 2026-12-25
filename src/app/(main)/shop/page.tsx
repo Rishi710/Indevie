@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { fetchCollections, fetchCollectionProducts, fetchProducts, getProductConcerns, getProductSize, ShopifyProduct } from "@/lib/shopify";
 import ProductCard from "@/app/components/ProductCard";
 import { publishCollectionViewed } from "@/lib/shopifyAnalytics";
-import { ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 
@@ -31,6 +31,116 @@ function getProductType(p: ShopifyProduct): string | null {
   return null;
 }
 
+// Order of the collection tabs after "Shop All", by Shopify collection handle. A collection that
+// isn't listed here (e.g. a newly created one) is shown after these, in Shopify's own order.
+const COLLECTION_TAB_ORDER = [
+  "single", // Best Sellers
+  "minis", // Travel Minis
+  "essential-oils",
+  "carrier-oils",
+  "gift-box", // Gifting Bundles
+  "face-care-1",
+  "hair-care",
+  "body-care",
+  "new-launches",
+];
+
+const tabPosition = (handle: string) => {
+  const index = COLLECTION_TAB_ORDER.indexOf(handle);
+  return index === -1 ? COLLECTION_TAB_ORDER.length : index;
+};
+
+// One collapsible block of the desktop filter sidebar.
+function FilterSection({
+  title,
+  isOpen,
+  onToggle,
+  count = 0,
+  children,
+}: {
+  title: string;
+  isOpen: boolean;
+  onToggle: () => void;
+  count?: number;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="border-b border-black/10">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={isOpen}
+        className="group w-full flex items-center justify-between gap-2 py-4 text-left cursor-pointer"
+      >
+        <span className="flex items-center gap-2 text-xs font-inter font-bold uppercase tracking-wider text-black group-hover:text-[#B40417] transition-colors">
+          {title}
+          {count > 0 && (
+            <span className="min-w-[18px] h-[18px] px-1 flex items-center justify-center bg-[#B40417] text-white text-[10px] leading-none">
+              {count}
+            </span>
+          )}
+        </span>
+        <ChevronDown
+          size={16}
+          className={`shrink-0 text-[#B40417] transition-transform duration-300 ${isOpen ? "rotate-180" : ""}`}
+        />
+      </button>
+      {/* Grid rows 0fr -> 1fr animates to the content's own height. */}
+      <div
+        className={`grid transition-[grid-template-rows] duration-300 ease-out ${isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+        inert={!isOpen}
+      >
+        <div className="overflow-hidden">
+          <div className="pb-4">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// A full-width selectable row: square checkbox (multi-select) or round dot (single choice).
+function FilterOption({
+  label,
+  count,
+  checked,
+  onChange,
+  type = "checkbox",
+  name,
+}: {
+  label: string;
+  count?: number;
+  checked: boolean;
+  onChange: () => void;
+  type?: "checkbox" | "radio";
+  name?: string;
+}) {
+  return (
+    <label className="group flex items-center gap-2.5 py-1.5 cursor-pointer">
+      <input type={type} name={name} checked={checked} onChange={onChange} className="peer sr-only" />
+      <span
+        className={`w-4 h-4 shrink-0 flex items-center justify-center border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[#B40417]/40 ${
+          type === "radio" ? "rounded-full" : ""
+        } ${checked ? "border-[#B40417] bg-[#B40417]" : "border-black/25 bg-white group-hover:border-[#B40417]"}`}
+      >
+        {checked &&
+          (type === "radio" ? (
+            <span className="w-1.5 h-1.5 rounded-full bg-white" />
+          ) : (
+            <Check size={12} strokeWidth={3} className="text-white" />
+          ))}
+      </span>
+      <span
+        className={`flex-1 text-xs font-inter font-medium uppercase transition-colors ${
+          checked ? "text-black" : "text-gray-600 group-hover:text-black"
+        }`}
+      >
+        {label}
+      </span>
+      {count !== undefined && <span className="text-[11px] font-inter text-gray-400">{count}</span>}
+    </label>
+  );
+}
+
 export default function ShopPage() {
   const [collections, setCollections] = useState<CollectionItem[]>([]);
   const [activeCollection, setActiveCollection] = useState<string>("all");
@@ -50,6 +160,9 @@ export default function ShopPage() {
 
   // Measure actual header height so sticky tab bar snaps flush below it
   const [headerHeight, setHeaderHeight] = useState(108);
+  // Height of the sticky collection bar, so the filter sidebar can sit below it instead of behind it.
+  const [tabBarHeight, setTabBarHeight] = useState(0);
+  const tabBarRef = useRef<HTMLDivElement>(null);
 
   // Collection tab row horizontal scroll + arrow affordance
   const tabsScrollRef = useRef<HTMLDivElement>(null);
@@ -77,6 +190,10 @@ export default function ShopPage() {
   const [selectedOthers, setSelectedOthers] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<string>("relevant");
 
+  // Desktop sidebar accordion: Product type starts open, the rest closed.
+  const [openFilters, setOpenFilters] = useState<Record<string, boolean>>({ productType: true });
+  const toggleFilterSection = (key: string) => setOpenFilters((prev) => ({ ...prev, [key]: !prev[key] }));
+
   // Mobile filter drawer: which drill-down screen is showing (root list, or one category's options)
   type MobileFilterView = "root" | "productType" | "concern" | "size" | "others" | "sort";
   const [mobileFilterView, setMobileFilterView] = useState<MobileFilterView>("root");
@@ -103,6 +220,14 @@ export default function ShopPage() {
     return () => ro.disconnect();
   }, []);
 
+  useEffect(() => {
+    const bar = tabBarRef.current;
+    if (!bar) return;
+    const ro = new ResizeObserver(() => setTabBarHeight(bar.getBoundingClientRect().height));
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, []);
+
   // Fetch collections and products on load
   useEffect(() => {
     const loadShopData = async () => {
@@ -113,7 +238,7 @@ export default function ShopPage() {
         const cleanCollections = fetchedCollections.filter(
           (c) => !["frontpage", "homepage"].includes(c.handle.toLowerCase())
         );
-        setCollections(cleanCollections);
+        setCollections(cleanCollections.sort((a, b) => tabPosition(a.handle) - tabPosition(b.handle)));
 
         // Fetch all products to construct "Shop All"
         const compiledProducts = await fetchProducts(100);
@@ -490,6 +615,7 @@ export default function ShopPage() {
       {/* ── STICKY COLLECTION TAB BAR ── */}
       <div
         className="w-full bg-white py-3.5 px-2 sm:px-10 lg:px-16 z-40"
+        ref={tabBarRef}
         style={{ position: "sticky", top: headerHeight }}
       >
         <div className="relative flex items-center max-w-[1500px] mx-auto">
@@ -560,135 +686,112 @@ export default function ShopPage() {
 
           <div className="flex flex-col lg:flex-row gap-10">
 
-            {/* 1. FILTER SIDEBAR — Desktop only */}
-            <aside className="hidden lg:block font-inter w-[220px] shrink-0 space-y-6 sticky self-start" style={{ top: headerHeight + 16 }}>
-
-              {/* Section label */}
-              <div className="pb-3 border-b border-[#B40417]/15">
-                <h3 className="text-sm font-inter font-bold uppercase tracking-wider text-black">Filter:</h3>
-              </div>
-
-              {/* Product Type Filter */}
-              {filterOptions.productTypes.length > 0 && (
-                <div className="pb-5">
-                  <h4 className="text-xs font-inter font-bold uppercase tracking-wider text-black mb-4">Product type</h4>
-                  <ul className="space-y-3">
-                    {filterOptions.productTypes.map(([type, count]) => (
-                      <li key={type} className="flex items-center gap-2.5">
-                        <input
-                          type="checkbox"
-                          id={`type-${type}`}
-                          checked={selectedProductTypes.includes(type)}
-                          onChange={() => handleTypeToggle(type)}
-                          className="w-4 h-4 border border-[#B40417]/30 rounded-[2px] accent-[#B40417] focus:ring-[#B40417] cursor-pointer"
-                        />
-                        <label htmlFor={`type-${type}`} className="text-xs font-inter text-gray-700 hover:text-black cursor-pointer uppercase font-medium">
-                          {type} <span className="text-gray-400">({count})</span>
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {/* Shop by Concern Filter */}
-              {filterOptions.concerns.length > 0 && (
-                <div className="pb-5">
-                  <h4 className="text-xs font-inter font-bold uppercase tracking-wider text-black mb-4">Shop by Concern</h4>
-                  <ul className="space-y-3">
-                    {filterOptions.concerns.map(([concern, count]) => (
-                      <li key={concern} className="flex items-center gap-2.5">
-                        <input
-                          type="checkbox"
-                          id={`concern-${concern}`}
-                          checked={selectedConcerns.includes(concern)}
-                          onChange={() => handleConcernToggle(concern)}
-                          className="w-4 h-4 border border-[#B40417]/30 rounded-[2px] accent-[#B40417] focus:ring-[#B40417] cursor-pointer"
-                        />
-                        <label htmlFor={`concern-${concern}`} className="text-xs font-inter text-gray-700 hover:text-black cursor-pointer uppercase font-medium">
-                          {concern} <span className="text-gray-400">({count})</span>
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {/* Size Filter */}
-              {filterOptions.sizes.length > 0 && (
-                <div className="pb-5">
-                  <h4 className="text-xs font-inter font-bold uppercase tracking-wider text-black mb-4">Size</h4>
-                  <ul className="space-y-3">
-                    {filterOptions.sizes.map(([size, count]) => (
-                      <li key={size} className="flex items-center gap-2.5">
-                        <input
-                          type="checkbox"
-                          id={`size-${size}`}
-                          checked={selectedSizes.includes(size)}
-                          onChange={() => handleSizeToggle(size)}
-                          className="w-4 h-4 border border-[#B40417]/30 rounded-[2px] accent-[#B40417] focus:ring-[#B40417] cursor-pointer"
-                        />
-                        <label htmlFor={`size-${size}`} className="text-xs font-inter text-gray-700 hover:text-black cursor-pointer uppercase font-medium">
-                          {size} <span className="text-gray-400">({count})</span>
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {/* Others Filter */}
-              {filterOptions.others.length > 0 && (
-                <div className="pb-5">
-                  <h4 className="text-xs font-inter font-bold uppercase tracking-wider text-black mb-4">Others</h4>
-                  <ul className="space-y-3">
-                    {filterOptions.others.map(([other, count]) => (
-                      <li key={other} className="flex items-center gap-2.5">
-                        <input
-                          type="checkbox"
-                          id={`other-${other}`}
-                          checked={selectedOthers.includes(other)}
-                          onChange={() => handleOtherToggle(other)}
-                          className="w-4 h-4 border border-[#B40417]/30 rounded-[2px] accent-[#B40417] focus:ring-[#B40417] cursor-pointer"
-                        />
-                        <label htmlFor={`other-${other}`} className="text-xs font-inter text-gray-700 hover:text-black cursor-pointer uppercase font-medium">
-                          {other} <span className="text-gray-400">({count})</span>
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {/* Sort By Filter */}
-              <div>
-                <h4 className="text-xs font-inter font-semibold uppercase tracking-wider text-black mb-3">Sort by</h4>
-                <div className="relative">
-                  <select
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value)}
-                    className="w-full bg-white border border-[#B40417] text-[#B40417] rounded-[4px] px-3 py-2.5 text-xs font-inter uppercase font-bold outline-none cursor-pointer appearance-none"
+            {/* 1. FILTER SIDEBAR — Desktop only. Scrolls on its own if open sections outgrow the screen. */}
+            <aside
+              className="hidden lg:block font-inter w-[230px] shrink-0 sticky self-start overflow-y-auto overscroll-contain pr-1"
+              style={{ top: headerHeight + tabBarHeight + 16, maxHeight: `calc(100vh - ${headerHeight + tabBarHeight + 32}px)` }}
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-[#B40417]">
+                <h3 className="text-sm font-inter font-bold uppercase tracking-wider text-black">Filter</h3>
+                {(selectedProductTypes.length > 0 || selectedSizes.length > 0 || selectedConcerns.length > 0 || selectedOthers.length > 0) && (
+                  <button
+                    type="button"
+                    onClick={clearAllFilters}
+                    className="text-[11px] font-inter font-bold uppercase tracking-wider text-[#B40417] underline underline-offset-2 hover:text-black transition-colors cursor-pointer"
                   >
-                    {SORT_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#6c3518]" />
-                </div>
+                    Clear all
+                  </button>
+                )}
               </div>
 
-              {/* Clear filters shortcut */}
-              {(selectedProductTypes.length > 0 || selectedSizes.length > 0 || selectedConcerns.length > 0 || selectedOthers.length > 0) && (
-                <button
-                  onClick={clearAllFilters}
-                  className="w-full py-2 bg-white hover:bg-[#B40417] hover:text-white border border-[#B40417] rounded-[4px] text-[10px] font-inter font-bold uppercase tracking-wider transition-colors duration-200 text-[#B40417]"
+              {filterOptions.productTypes.length > 0 && (
+                <FilterSection
+                  title="Product type"
+                  count={selectedProductTypes.length}
+                  isOpen={!!openFilters.productType}
+                  onToggle={() => toggleFilterSection("productType")}
                 >
-                  Clear Filters
-                </button>
+                  {filterOptions.productTypes.map(([value, total]) => (
+                    <FilterOption
+                      key={value}
+                      label={value}
+                      count={total}
+                      checked={selectedProductTypes.includes(value)}
+                      onChange={() => handleTypeToggle(value)}
+                    />
+                  ))}
+                </FilterSection>
               )}
 
+              {filterOptions.concerns.length > 0 && (
+                <FilterSection
+                  title="Shop by Concern"
+                  count={selectedConcerns.length}
+                  isOpen={!!openFilters.concern}
+                  onToggle={() => toggleFilterSection("concern")}
+                >
+                  {filterOptions.concerns.map(([value, total]) => (
+                    <FilterOption
+                      key={value}
+                      label={value}
+                      count={total}
+                      checked={selectedConcerns.includes(value)}
+                      onChange={() => handleConcernToggle(value)}
+                    />
+                  ))}
+                </FilterSection>
+              )}
+
+              {filterOptions.sizes.length > 0 && (
+                <FilterSection
+                  title="Size"
+                  count={selectedSizes.length}
+                  isOpen={!!openFilters.size}
+                  onToggle={() => toggleFilterSection("size")}
+                >
+                  {filterOptions.sizes.map(([value, total]) => (
+                    <FilterOption
+                      key={value}
+                      label={value}
+                      count={total}
+                      checked={selectedSizes.includes(value)}
+                      onChange={() => handleSizeToggle(value)}
+                    />
+                  ))}
+                </FilterSection>
+              )}
+
+              {filterOptions.others.length > 0 && (
+                <FilterSection
+                  title="Others"
+                  count={selectedOthers.length}
+                  isOpen={!!openFilters.others}
+                  onToggle={() => toggleFilterSection("others")}
+                >
+                  {filterOptions.others.map(([value, total]) => (
+                    <FilterOption
+                      key={value}
+                      label={value}
+                      count={total}
+                      checked={selectedOthers.includes(value)}
+                      onChange={() => handleOtherToggle(value)}
+                    />
+                  ))}
+                </FilterSection>
+              )}
+
+              <FilterSection title="Sort by" isOpen={!!openFilters.sort} onToggle={() => toggleFilterSection("sort")}>
+                {SORT_OPTIONS.map((opt) => (
+                  <FilterOption
+                    key={opt.value}
+                    type="radio"
+                    name="shop-sort"
+                    label={opt.label}
+                    checked={sortBy === opt.value}
+                    onChange={() => setSortBy(opt.value)}
+                  />
+                ))}
+              </FilterSection>
             </aside>
 
             {/* 2. PRODUCT GRID SECTION */}
