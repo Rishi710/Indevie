@@ -50,6 +50,9 @@ const tabPosition = (handle: string) => {
   return index === -1 ? COLLECTION_TAB_ORDER.length : index;
 };
 
+// Where the shopper was in the list when they opened a product, so "Back" can put them there.
+const SHOP_RETURN_KEY = "indevie:shop-return";
+
 // One collapsible block of the desktop filter sidebar.
 function FilterSection({
   title,
@@ -145,6 +148,10 @@ export default function ShopPage() {
   const [collections, setCollections] = useState<CollectionItem[]>([]);
   const [activeCollection, setActiveCollection] = useState<string>("all");
   const [products, setProducts] = useState<ShopifyProduct[]>([]);
+  // Which collection `products` belongs to. Until it matches the selected tab, show the skeleton
+  // instead of another collection's products.
+  const [productsFor, setProductsFor] = useState("all");
+  const returnScrollRef = useRef<number | null>(null);
   const [allProducts, setAllProducts] = useState<ShopifyProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
@@ -156,7 +163,37 @@ export default function ShopPage() {
   useEffect(() => {
     const collectionParam = new URLSearchParams(window.location.search).get("collection");
     if (collectionParam) setActiveCollection(collectionParam);
+
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(SHOP_RETURN_KEY) || "null");
+      if (saved?.url === window.location.pathname + window.location.search) returnScrollRef.current = saved.y;
+      sessionStorage.removeItem(SHOP_RETURN_KEY);
+    } catch {
+      // Storage can be blocked; "Back" then still opens the right collection, at the top.
+    }
   }, []);
+
+  const rememberPosition = (event: React.MouseEvent) => {
+    if (!(event.target as HTMLElement).closest('a[href^="/products/"]')) return;
+    try {
+      sessionStorage.setItem(
+        SHOP_RETURN_KEY,
+        JSON.stringify({ url: window.location.pathname + window.location.search, y: window.scrollY })
+      );
+    } catch {}
+  };
+
+  // Picking a tab also writes it to the address (/shop?collection=<handle>), so "Back" from a
+  // product returns to that collection. Replaces the history entry: tabs don't pile up in Back.
+  const selectCollection = (handle: string) => {
+    setActiveCollection(handle);
+    clearAllFilters();
+    const url = new URL(window.location.href);
+    if (handle === "all") url.searchParams.delete("collection");
+    else url.searchParams.set("collection", handle);
+    // null state lets the Next.js router pick up the new address.
+    window.history.replaceState(null, "", url);
+  };
 
   // Measure actual header height so sticky tab bar snaps flush below it
   const [headerHeight, setHeaderHeight] = useState(108);
@@ -246,7 +283,6 @@ export default function ShopPage() {
         // Ordering (newest first) is applied in filteredAndSortedProducts so it
         // also covers collection tabs.
         setAllProducts(compiledProducts);
-        setProducts(compiledProducts);
       } catch (error) {
         console.error("Error loading shop catalog:", error);
       } finally {
@@ -264,14 +300,18 @@ export default function ShopPage() {
     return () => window.removeEventListener("resize", updateTabsScrollState);
   }, [collections, updateTabsScrollState]);
 
+  // "Shop All" uses the full catalogue loaded above.
+  useEffect(() => {
+    if (activeCollection !== "all") return;
+    setProducts(allProducts);
+    setProductsFor("all");
+  }, [activeCollection, allProducts]);
+
   // Fetch products for a specific collection when activeCollection changes
   useEffect(() => {
     setActiveProductType("all"); // Reset type filter on collection change
 
-    if (activeCollection === "all") {
-      setProducts(allProducts);
-      return;
-    }
+    if (activeCollection === "all") return;
 
     let cancelled = false;
 
@@ -280,13 +320,17 @@ export default function ShopPage() {
         setLoading(true);
         const colData = await fetchCollectionProducts(activeCollection, 50);
         // Ignore this response if activeCollection changed again while it was in flight
-        if (!cancelled && colData) {
-          setProducts(colData.products);
-        }
+        if (!cancelled) setProducts(colData?.products ?? []);
       } catch (error) {
-        if (!cancelled) console.error("Error loading collection products:", error);
+        if (!cancelled) {
+          console.error("Error loading collection products:", error);
+          setProducts([]);
+        }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setProductsFor(activeCollection);
+          setLoading(false);
+        }
       }
     };
 
@@ -295,7 +339,17 @@ export default function ShopPage() {
     return () => {
       cancelled = true;
     };
-  }, [activeCollection, allProducts]);
+  }, [activeCollection]);
+
+  const isLoadingList = loading || productsFor !== activeCollection;
+
+  // After "Back" from a product: once that list is on screen again, return to the same spot.
+  useEffect(() => {
+    const y = returnScrollRef.current;
+    if (y === null || isLoadingList || products.length === 0) return;
+    returnScrollRef.current = null;
+    window.scrollTo({ top: y, behavior: "instant" });
+  }, [isLoadingList, products]);
 
   // Shopify Analytics: a collection tab is a collection view (no route change
   // happens, so the global page-view tracker doesn't see it).
@@ -505,7 +559,7 @@ export default function ShopPage() {
 
       {/* Shop All Tab */}
       <button
-        onClick={() => { setActiveCollection("all"); clearAllFilters(); }}
+        onClick={() => selectCollection("all")}
         className="flex flex-col md:flex-row items-center gap-2.5 md:gap-3 group relative cursor-pointer outline-none"
       >
         <div className="relative w-20 h-20 sm:w-24 sm:h-24 md:w-16 md:h-16 rounded-full overflow-hidden border-2 border-[#B40417]/30 p-0.5 transition-all duration-200 group-hover:scale-105 group-hover:border-[#B40417]">
@@ -539,7 +593,7 @@ export default function ShopPage() {
         return (
           <button
             key={col.id}
-            onClick={() => { setActiveCollection(col.handle); clearAllFilters(); }}
+            onClick={() => selectCollection(col.handle)}
             className="flex flex-col md:flex-row items-center gap-2.5 md:gap-3 group relative cursor-pointer outline-none"
           >
             <div className={`relative w-20 h-20 sm:w-24 sm:h-24 md:w-16 md:h-16 rounded-full overflow-hidden p-0.5 transition-all duration-200 group-hover:scale-105 ${isActive
@@ -795,7 +849,7 @@ export default function ShopPage() {
             </aside>
 
             {/* 2. PRODUCT GRID SECTION */}
-            <div className="flex-1 space-y-6">
+            <div className="flex-1 space-y-6" onClickCapture={rememberPosition}>
 
               {/* Dynamic Collection Heading */}
               <AnimatePresence mode="wait">
@@ -816,7 +870,7 @@ export default function ShopPage() {
                 </motion.div>
               </AnimatePresence>
 
-              {loading ? (
+              {isLoadingList ? (
                 /* Loading Skeleton */
                 <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-5">
                   {[...Array(8)].map((_, i) => (
